@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Portal Kandidat — PT Pilar Kencana Sumberdaya</title>
+    <title>Portal Kandidat - PT Pilar Kencana Sumberdaya</title>
     <script src="https://cdn.tailwindcss.com"></script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -136,9 +136,65 @@
         </div>
     </header>
 
-    <!-- TRACKING STATUS LAMARAN -->
+    <!-- TRACKING STATUS LAMARAN & EVALUASI PELATIHAN -->
     <main id="riwayat-lamaran" class="flex-1 py-16 md:py-20 bg-[#F7F8FA]">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+
+            @if($acceptedApp && !empty($trainingEval))
+                <div class="mb-12 rounded-2xl border p-6 sm:p-8 {{ ($trainingEval['is_finished'] && $trainingEval['is_eligible']) ? 'bg-emerald-50 border-emerald-200' : ($trainingEval['is_finished'] ? 'bg-red-50 border-red-200' : 'bg-white border-slate-200') }}">
+                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-slate-200/80">
+                        <div>
+                            <p class="text-xs font-bold uppercase tracking-widest {{ ($trainingEval['is_finished'] && $trainingEval['is_eligible']) ? 'text-emerald-700' : ($trainingEval['is_finished'] ? 'text-red-700' : 'text-[#1B6EC2]') }}">
+                                Evaluasi Pelatihan 30 Hari
+                            </p>
+                            <h2 class="text-2xl font-extrabold text-slate-900 mt-1">
+                                @if($trainingEval['is_finished'] && $trainingEval['is_eligible'])
+                                    Selamat! Anda Layak untuk Perpanjangan Kontrak
+                                @elseif($trainingEval['is_finished'])
+                                    Pelatihan Selesai, Belum Memenuhi Kelayakan Kontrak
+                                @else
+                                    Progres &amp; Skor Pelatihan Berjalan
+                                @endif
+                            </h2>
+                        </div>
+                        <div class="text-left md:text-right">
+                            <span class="inline-block text-2xl font-extrabold px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-900">
+                                Skor Akhir: {{ $trainingEval['final_score'] }}/100
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 my-5 text-xs">
+                        <div class="bg-white rounded-xl border border-slate-200 p-4">
+                            <p class="text-slate-500 font-semibold">Hadir (30 Hari)</p>
+                            <p class="text-lg font-extrabold text-emerald-700 mt-1">{{ $trainingEval['present_days'] }}/30 ({{ $trainingEval['attendance_percent'] }}%)</p>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-4">
+                            <p class="text-slate-500 font-semibold">Tidak Hadir</p>
+                            <p class="text-lg font-extrabold text-red-600 mt-1">{{ $trainingEval['absent_days'] }} Hari</p>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-4">
+                            <p class="text-slate-500 font-semibold">Rata-rata Kuis</p>
+                            <p class="text-lg font-extrabold text-slate-900 mt-1">{{ $trainingEval['quiz_average'] }}/100</p>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-4">
+                            <p class="text-slate-500 font-semibold">Status Kelayakan</p>
+                            <p class="text-sm font-extrabold mt-1.5 {{ $trainingEval['is_eligible'] ? 'text-emerald-700' : 'text-red-700' }}">{{ $trainingEval['status_label'] }}</p>
+                        </div>
+                    </div>
+
+                    @if(!empty($trainingEval['reasons']))
+                        <div class="bg-white rounded-xl border border-slate-200 p-4 text-xs">
+                            <p class="font-extrabold text-slate-900 mb-2">Catatan &amp; Alasan Otomatis Sistem:</p>
+                            <ul class="list-disc pl-5 space-y-1 text-slate-700">
+                                @foreach($trainingEval['reasons'] as $reason)
+                                    <li>{{ $reason }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+                </div>
+            @endif
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-8 mb-10 border-b border-slate-200 items-end">
                 <div class="lg:col-span-6">
@@ -294,7 +350,6 @@
             </button>
 
             <h2 class="text-lg sm:text-xl font-extrabold tracking-tight flex items-center justify-center gap-2 mt-1">
-                <span>🎉</span>
                 <span>Selamat! Anda Keterima Karyawan</span>
             </h2>
             <p class="text-xs text-sky-100 font-medium mt-1">
@@ -393,7 +448,7 @@
                     <ul class="space-y-2.5 text-slate-500">
                         <li>Jakarta Head Office, Indonesia</li>
                         <li>hrd@pilarkencana.co.id</li>
-                        <li>Jam Operasional: 08:00 – 17:00 WIB</li>
+                        <li>Jam Operasional: 08:00 - 17:00 WIB</li>
                     </ul>
                 </div>
             </div>
