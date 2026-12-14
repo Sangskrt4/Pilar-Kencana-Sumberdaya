@@ -6,8 +6,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use App\Models\User;
 use App\Models\TrainingModule;
+use Database\Seeders\TrainingModuleSeeder;
 
-// 1. Login Mobile & Generate Sanctum Token
+// 1. Login Mobile & Generate Sanctum Token (Khusus Peserta yang Sudah Di-ACC Admin)
 Route::post('/login', function (Request $request) {
     $request->validate([
         'email' => 'required|email',
@@ -23,12 +24,24 @@ Route::post('/login', function (Request $request) {
         ], 401);
     }
 
+    $hasAcceptedApplication = method_exists($user, 'applications')
+        ? $user->applications()->where('status', 'accepted')->exists()
+        : false;
+
+    if (! $hasAcceptedApplication && ($user->role ?? null) !== 'karyawan') {
+        return response()->json([
+            'success' => false,
+            'message' => 'Akun Anda belum disetujui (ACC) oleh admin untuk mengikuti pelatihan.',
+        ], 403);
+    }
+
     $token = $user->createToken('pks-mobile')->plainTextToken;
 
     return response()->json([
         'success' => true,
         'token'   => $token,
         'user'    => $user,
+        'is_approved_for_training' => true,
     ]);
 });
 
@@ -39,9 +52,26 @@ Route::middleware('auth:sanctum')->group(function () {
     // Ambil Profil, Ringkasan Progres, dan Daftar Modul Pelatihan
     Route::get('/training/modules', function (Request $request) {
         $user = $request->user();
+
         $application = method_exists($user, 'applications')
-            ? $user->applications()->with('jobVacancy')->latest()->first()
+            ? $user->applications()
+                ->with('jobVacancy')
+                ->where('status', 'accepted')
+                ->latest()
+                ->first()
             : null;
+
+        if (! $application && ($user->role ?? null) !== 'karyawan') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Anda belum disetujui (ACC) oleh admin untuk mengikuti pelatihan.',
+            ], 403);
+        }
+
+        // Isi modul awal otomatis jika tabel training_modules masih kosong di server
+        if (TrainingModule::count() === 0) {
+            (new TrainingModuleSeeder())->run();
+        }
 
         $division = $application->jobVacancy->division ?? $user->division ?? 'Produksi';
         $position = $application->jobVacancy->title ?? $user->position ?? 'Peserta Pelatihan';
@@ -90,11 +120,12 @@ Route::middleware('auth:sanctum')->group(function () {
         return response()->json([
             'success' => true,
             'profile' => [
-                'name'     => $user->name,
-                'email'    => $user->email,
-                'nik'      => $nik,
-                'division' => $division,
-                'position' => $position,
+                'name'                     => $user->name,
+                'email'                    => $user->email,
+                'nik'                      => $nik,
+                'division'                 => $division,
+                'position'                 => $position,
+                'is_approved_for_training' => true,
             ],
             'summary' => [
                 'total_modules'     => $total,
@@ -108,13 +139,29 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Tandai Modul Selesai & Simpan Skor Kuis
     Route::post('/training/modules/{id}/complete', function (Request $request, $id) {
-        $user  = $request->user();
+        $user = $request->user();
+
+        $hasAcceptedApplication = method_exists($user, 'applications')
+            ? $user->applications()->where('status', 'accepted')->exists()
+            : false;
+
+        if (! $hasAcceptedApplication && ($user->role ?? null) !== 'karyawan') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Anda belum disetujui (ACC) oleh admin untuk mengikuti pelatihan.',
+            ], 403);
+        }
+
         $score = (int) $request->input('quiz_score', 100);
 
         if (method_exists($user, 'trainingProgress')) {
             $user->trainingProgress()->updateOrCreate(
                 ['training_module_id' => $id],
-                ['is_completed' => true, 'quiz_score' => $score]
+                [
+                    'is_completed' => true,
+                    'quiz_score'   => $score,
+                    'completed_at' => now(),
+                ]
             );
         }
 
