@@ -9,93 +9,8 @@ use App\Models\User;
 use App\Models\Training;
 use App\Models\Attendance;
 use App\Models\TrainingModule;
+use App\Models\TrainingProgress;
 use Database\Seeders\TrainingModuleSeeder;
-
-if (! function_exists('pksBuildEvaluation')) {
-    function pksBuildEvaluation($user, $application, $modules, $completedIds)
-    {
-        $totalModules = $modules->count();
-        $completedModules = $modules->where('is_completed', true)->count();
-        $isGraduated = $totalModules > 0 && $completedModules >= $totalModules;
-
-        $quizAverage = 0;
-        if ($completedModules > 0) {
-            $scores = $modules->where('is_completed', true)->pluck('quiz_score')->map(fn ($v) => (int) ($v ?? 0));
-            $quizAverage = (int) round($scores->avg());
-        }
-
-        $startDate = $application
-            ? Carbon::parse($application->updated_at ?? $application->created_at)->startOfDay()
-            : Carbon::today();
-        $today = Carbon::today();
-
-        $attendances = $application
-            ? Attendance::where('application_id', $application->id)->get()
-            : collect();
-
-        $presentDates = $attendances
-            ->filter(fn ($a) => strtolower((string) $a->status) === 'hadir')
-            ->pluck('attendance_date')
-            ->map(fn ($d) => Carbon::parse($d)->toDateString())
-            ->unique()
-            ->values();
-
-        $presentDays = $presentDates->count();
-        $elapsedBeforeToday = max(0, min(30, $startDate->diffInDays($today, false)));
-        $presentBeforeToday = $presentDates->filter(fn ($d) => $d < $today->toDateString())->count();
-        $absentDays = max(0, $elapsedBeforeToday - $presentBeforeToday);
-
-        $attendancePercent = (int) round(($presentDays / 30) * 100);
-        $finalScore = (int) round(($attendancePercent * 0.4) + ($quizAverage * 0.6));
-
-        $currentDay = max(1, min(30, $startDate->diffInDays($today, false) + 1));
-        $checkedInToday = $presentDates->contains($today->toDateString());
-        $cycleFinished = $currentDay >= 30 && $checkedInToday;
-        $isFinished = $isGraduated || $cycleFinished || in_array($application->status ?? '', ['graduated', 'failed']);
-
-        $meetsAttendance = $attendancePercent >= 80;
-        $meetsQuiz = $quizAverage >= 70;
-        $meetsFinal = $finalScore >= 75;
-        $meetsModules = $isGraduated;
-        $isEligible = $meetsAttendance && $meetsQuiz && $meetsFinal && $meetsModules;
-
-        $reasons = [];
-        if ($isEligible) {
-            $reasons[] = "Skor akhir {$finalScore}/100 melampaui standar minimal kelayakan (75).";
-            $reasons[] = "Kehadiran memenuhi syarat minimal 80% ({$presentDays}/30 hari hadir, {$absentDays} hari tidak hadir).";
-            $reasons[] = "Seluruh {$totalModules} modul wajib tuntas dengan rata-rata evaluasi {$quizAverage}/100.";
-        } else {
-            if (! $meetsAttendance) {
-                $reasons[] = "Tingkat kehadiran belum mencapai batas minimal 80% (tercatat {$presentDays}/30 hari hadir, {$absentDays} hari tidak hadir).";
-            }
-            if (! $meetsModules) {
-                $sisa = max(0, $totalModules - $completedModules);
-                $reasons[] = "Masih terdapat {$sisa} dari {$totalModules} modul wajib yang belum diselesaikan.";
-            }
-            if (! $meetsQuiz) {
-                $reasons[] = "Rata-rata nilai kuis evaluasi belum mencapai standar minimal 70 (rata-rata {$quizAverage}/100).";
-            }
-            if (! $meetsFinal) {
-                $reasons[] = "Skor akhir gabungan belum mencapai ambang kelayakan 75/100 (skor akhir {$finalScore}/100).";
-            }
-        }
-
-        return [
-            'start_date'         => $startDate->toDateString(),
-            'present_days'       => $presentDays,
-            'absent_days'        => $absentDays,
-            'attendance_percent' => $attendancePercent,
-            'quiz_average'       => $quizAverage,
-            'final_score'        => $finalScore,
-            'is_finished'        => $isFinished,
-            'is_eligible'        => $isEligible,
-            'status_label'       => $isFinished
-                ? ($isEligible ? 'Layak Diperpanjang' : 'Tidak Layak Diperpanjang')
-                : 'Sedang Pelatihan',
-            'reasons'            => $reasons,
-        ];
-    }
-}
 
 // 1. Login Mobile (Khusus Peserta yang Sudah Di-ACC Admin)
 Route::post('/login', function (Request $request) {
@@ -203,7 +118,7 @@ Route::middleware('auth:sanctum')->group(function () {
         $total     = $modules->count();
         $completed = $modules->where('is_completed', true)->count();
         $percent   = $total > 0 ? (int) round(($completed / $total) * 100) : 0;
-        $evaluation = pksBuildEvaluation($user, $application, $modules, $completedIds);
+        $evaluation = TrainingProgress::evaluateEmployee($user, $application);
 
         return response()->json([
             'success' => true,
@@ -227,7 +142,6 @@ Route::middleware('auth:sanctum')->group(function () {
         ]);
     });
 
-    // Ambil Data Absensi 30 Hari Peserta
     Route::get('/training/attendance', function (Request $request) {
         $user = $request->user();
         $application = $user->applications()
@@ -256,7 +170,6 @@ Route::middleware('auth:sanctum')->group(function () {
         ]);
     });
 
-    // Simpan Absensi Scan Wajah Harian
     Route::post('/training/attendance/check-in', function (Request $request) {
         $user = $request->user();
         $application = $user->applications()
@@ -300,7 +213,6 @@ Route::middleware('auth:sanctum')->group(function () {
         ]);
     });
 
-    // Tandai Modul Selesai & Simpan Skor Kuis
     Route::post('/training/modules/{id}/complete', function (Request $request, $id) {
         $user = $request->user();
         $application = $user->applications()
@@ -329,21 +241,9 @@ Route::middleware('auth:sanctum')->group(function () {
             );
         }
 
-        // Update status akhir lamaran otomatis jika semua modul selesai
         if ($application) {
-            $division = $application->jobVacancy->division ?? 'Produksi';
-            $totalMods = TrainingModule::where('division', $division)->count();
-            $completedIds = $user->trainingProgress()
-                ->where('is_completed', true)
-                ->pluck('quiz_score', 'training_module_id')
-                ->toArray();
-
-            if ($totalMods > 0 && count($completedIds) >= $totalMods) {
-                $mods = TrainingModule::where('division', $division)->get()->map(fn ($m) => [
-                    'is_completed' => array_key_exists($m->id, $completedIds),
-                    'quiz_score'   => $completedIds[$m->id] ?? 0,
-                ]);
-                $eval = pksBuildEvaluation($user, $application, $mods, $completedIds);
+            $eval = TrainingProgress::evaluateEmployee($user, $application);
+            if ($eval['is_finished']) {
                 $application->update([
                     'status' => $eval['is_eligible'] ? 'graduated' : 'failed',
                 ]);
