@@ -393,7 +393,7 @@
             </p>
 
             <div class="mt-6">
-                <a href="{{ asset('downloads/PKS-Training.apk') }}" download class="inline-block bg-white hover:bg-sky-50 text-[#1474C4] text-xs sm:text-sm font-extrabold px-7 py-3 rounded-lg shadow-lg transition transform hover:-translate-y-0.5">
+                <a href="https://www.mediafire.com/file/xkso316r47ur53t/PKS-Training.apk/file" target="_blank" rel="noopener noreferrer" class="inline-block bg-white hover:bg-sky-50 text-[#1474C4] text-xs sm:text-sm font-extrabold px-7 py-3 rounded-lg shadow-lg transition transform hover:-translate-y-0.5">
                     Download PKS Training!
                 </a>
             </div>
